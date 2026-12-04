@@ -1,0 +1,42 @@
+# Strictly ignore all private keys, passphrases, HSM tokens, and runtime certs (CSE487 §14)
+*.key
+*.pem
+*.crt
+*.cer
+*.der
+*.csr
+*.crl
+*.p12
+*.pfx
+*.jks
+*.pass
+*.srl
+*.attr
+*.old
+index.txt*
+serial*
+crlnumber*
+
+# Local runtime/export/evidence artifacts
+.env
+.env.*
+pki-runtime/
+softhsm/
+evidence/
+sanitized-export/
+*.db
+*.sqlite
+*.sqlite3
+*.jsonl
+*.log
+
+# Python & IDE caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

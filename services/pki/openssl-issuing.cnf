@@ -1,0 +1,147 @@
+# Healthy Life Hospital & Diagnostic Center — Online Issuing CA (SoftHSM2 PKCS#11) OpenSSL Configuration
+openssl_conf = openssl_init
+
+[ openssl_init ]
+engines = engine_section
+
+[ engine_section ]
+pkcs11 = pkcs11_section
+
+[ pkcs11_section ]
+engine_id    = pkcs11
+dynamic_path = /usr/lib/pkcs11-engine.so
+MODULE_PATH  = /usr/lib/softhsm/libsofthsm2.so
+init         = 0
+
+[ ca ]
+default_ca = CA_issuing
+
+[ CA_issuing ]
+dir               = /issuing-ca
+certs             = $dir/certs
+crl_dir           = $dir/crl
+new_certs_dir     = $dir/newcerts
+database          = $dir/index.txt
+serial            = $dir/serial
+crlnumber         = $dir/crlnumber
+certificate       = /certs/public/issuing.crt
+crl               = /certs/public/issuing.crl
+default_md        = sha256
+default_days      = 90
+default_crl_days  = 7
+preserve          = no
+policy            = policy_issuing
+unique_subject    = no
+crl_extensions    = crl_ext
+
+[ policy_issuing ]
+countryName             = optional
+stateOrProvinceName     = optional
+localityName            = optional
+organizationName        = match
+organizationalUnitName  = optional
+commonName              = supplied
+emailAddress            = optional
+
+[ req ]
+default_bits        = 2048
+distinguished_name  = req_dn
+string_mask         = utf8only
+default_md          = sha256
+
+[ req_dn ]
+countryName                     = Country Name
+stateOrProvinceName             = State or Province
+localityName                    = Locality
+organizationName                = Organization Name
+organizationalUnitName          = Organizational Unit
+commonName                      = Common Name
+
+[ server_portal_ext ]
+basicConstraints       = critical, CA:FALSE
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = serverAuth
+subjectAltName         = DNS:portal.healthylife.test
+crlDistributionPoints  = URI:http://ca.healthylife.test:8080/crl/issuing.crl
+authorityInfoAccess    = OCSP;URI:http://ocsp.healthylife.test:8888, caIssuers;URI:http://ca.healthylife.test:8080/certs/issuing.crt
+
+[ server_upload_ext ]
+basicConstraints       = critical, CA:FALSE
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = serverAuth
+subjectAltName         = DNS:upload.healthylife.test
+crlDistributionPoints  = URI:http://ca.healthylife.test:8080/crl/issuing.crl
+authorityInfoAccess    = OCSP;URI:http://ocsp.healthylife.test:8888, caIssuers;URI:http://ca.healthylife.test:8080/certs/issuing.crt
+
+[ server_dynamic_ext ]
+basicConstraints       = critical, CA:FALSE
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = serverAuth
+subjectAltName         = ${ENV::CERT_SAN}
+crlDistributionPoints  = URI:http://ca.healthylife.test:8080/crl/issuing.crl
+authorityInfoAccess    = OCSP;URI:http://ocsp.healthylife.test:8888, caIssuers;URI:http://ca.healthylife.test:8080/certs/issuing.crt
+
+[ branch_client_ext ]
+basicConstraints       = critical, CA:FALSE
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = clientAuth
+subjectAltName         = ${ENV::CERT_SAN}
+crlDistributionPoints  = URI:http://ca.healthylife.test:8080/crl/issuing.crl
+authorityInfoAccess    = OCSP;URI:http://ocsp.healthylife.test:8888, caIssuers;URI:http://ca.healthylife.test:8080/certs/issuing.crt
+
+[ doc_sign_ext ]
+basicConstraints       = critical, CA:FALSE
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature, nonRepudiation
+extendedKeyUsage       = emailProtection, 1.3.6.1.5.5.7.3.36
+crlDistributionPoints  = URI:http://ca.healthylife.test:8080/crl/issuing.crl
+authorityInfoAccess    = OCSP;URI:http://ocsp.healthylife.test:8888, caIssuers;URI:http://ca.healthylife.test:8080/certs/issuing.crt
+
+[ ocsp_ext ]
+basicConstraints       = critical, CA:FALSE
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = critical, OCSPSigning
+noCheck                = ignored
+
+[ tsa_ext ]
+basicConstraints       = critical, CA:FALSE
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = critical, timeStamping
+
+[ crl_ext ]
+authorityKeyIdentifier = keyid:always
+
+# RFC 3161 Local Timestamp Authority (R8)
+[ tsa ]
+default_tsa = tsa_config1
+
+[ tsa_config1 ]
+dir                     = /issuing-ca/tsa
+serial                  = $dir/tsaserial
+crypto_device           = builtin
+signer_cert             = /issuing-ca/certs/tsa.crt
+certs                   = /certs/public/ca-chain.pem
+signer_key              = /issuing-ca/private/tsa.key
+signer_digest           = sha256
+default_policy          = 1.2.3.4.1
+other_policies          = 1.2.3.4.5.6
+digests                 = sha256, sha384, sha512
+accuracy                = secs:1, millisecs:500, microsecs:100
+clock_precision_digits  = 0
+ordering                = yes
+tsa_name                = yes
+ess_cert_id_chain       = yes
+ess_cert_id_alg         = sha256

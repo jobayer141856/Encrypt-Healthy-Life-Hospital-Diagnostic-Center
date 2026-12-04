@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Healthy Life Hospital &amp; Diagnostic Center — Patient &amp; Doctor Portal</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f4f7f9; color: #1b2a34; }
+    header { background: #0f5270; color: #fff; padding: 20px 32px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 1.35rem; }
+    header nav a { color: #d8f0fa; margin-left: 18px; text-decoration: none; font-weight: 600; }
+    main { max-width: 960px; margin: 28px auto; padding: 0 20px; }
+    .badge { display: inline-block; background: #e3f5ec; color: #0c6b3e; padding: 4px 10px; border-radius: 99px; font-size: 0.85rem; font-weight: 600; }
+    .card { background: #fff; border-radius: 10px; padding: 20px 24px; margin-top: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e6edf2; font-size: 0.95rem; }
+    a.btn { display: inline-block; background: #0f5270; color: #fff; padding: 7px 14px; border-radius: 6px; text-decoration: none; font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Healthy Life Hospital &amp; Diagnostic Center</h1>
+      <small>Patient &amp; Doctor Portal — Isolated PKI Lab (Synthetic Data Only)</small>
+    </div>
+    <nav>
+      <a href="/">Reports</a>
+      <a href="/verify">Verify a PDF Report</a>
+    </nav>
+  </header>
+  <main>
+    <div class="card">
+      <span class="badge">Secured via {{ tls_protocol }} ({{ tls_cipher }}) + HSTS + OCSP Stapling</span>
+      <h2>Cryptographically Signed Diagnostic Reports</h2>
+      <p>Every PDF report is signed with the approving pathologist's personal document-signing certificate and timestamped by our local RFC 3161 TSA.</p>
+      <table>
+        <thead>
+          <tr><th>Report ID</th><th>Synthetic Patient</th><th>Test</th><th>Result</th><th>Signed By</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          {% for r in reports %}
+          <tr>
+            <td><strong>{{ r.report_id }}</strong></td>
+            <td>{{ r.patient_name }} ({{ r.patient_code }})</td>
+            <td>{{ r.test_name }}</td>
+            <td>{{ r.result_value }}</td>
+            <td>{{ r.pathologist_name }}</td>
+            <td><a class="btn" href="/api/reports/{{ r.report_id }}/download">Download Signed PDF</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

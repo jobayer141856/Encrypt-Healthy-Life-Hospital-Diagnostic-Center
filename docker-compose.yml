@@ -1,0 +1,274 @@
+name: healthylife-pki-lab
+
+networks:
+  healthylife_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  root_ca_vault:
+  issuing_ca_vault:
+  softhsm_tokens:
+  certs_public:
+  gateway_secrets:
+  portal_secrets:
+  branch_secrets:
+  tester_secrets:
+  app_data:
+  audit_logs:
+
+services:
+  # =========================================================================
+  # OFFLINE ROOT CA (Profile: root-ca — NEVER runs during normal operation)
+  # =========================================================================
+  root-ca:
+    build:
+      context: ./services/pki/root-ca
+    image: healthylife/root-ca:latest
+    container_name: hl-root-ca
+    profiles: ["root-ca"]
+    networks:
+      healthylife_net:
+        aliases:
+          - root-ca.healthylife.test
+    volumes:
+      - root_ca_vault:/root-ca
+      - certs_public:/certs/public
+      - ./services/pki/openssl-root.cnf:/etc/pki/openssl-root.cnf:ro
+
+  # =========================================================================
+  # ONLINE ISSUING CA + SoftHSM2 (X2) + OCSP + CRL + TSA + Dual-Approval API
+  # =========================================================================
+  issuing-ca:
+    build:
+      context: ./services/pki/issuing-ca
+    image: healthylife/issuing-ca:latest
+    container_name: hl-issuing-ca
+    hostname: ca.healthylife.test
+    restart: unless-stopped
+    networks:
+      healthylife_net:
+        aliases:
+          - ca.healthylife.test
+          - ocsp.healthylife.test
+    volumes:
+      - issuing_ca_vault:/issuing-ca
+      - softhsm_tokens:/var/lib/softhsm/tokens
+      - certs_public:/certs/public
+      - gateway_secrets:/secrets/gateway
+      - portal_secrets:/secrets/portal
+      - branch_secrets:/secrets/branch
+      - tester_secrets:/secrets/tester
+      - audit_logs:/var/log/healthylife
+      - ./services/pki/openssl-issuing.cnf:/etc/pki/openssl-issuing.cnf:ro
+    environment:
+      - MONITOR_URL=http://monitor.healthylife.test:8090
+      - AUDIT_LOG_DIR=/var/log/healthylife
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # =========================================================================
+  # CERT MONITOR: Expiry Warnings (R7) + Append-Only CT Log & Policy Watchdog (X4)
+  # =========================================================================
+  cert-monitor:
+    build:
+      context: ./services/monitor
+    image: healthylife/cert-monitor:latest
+    container_name: hl-cert-monitor
+    hostname: monitor.healthylife.test
+    restart: unless-stopped
+    networks:
+      healthylife_net:
+        aliases:
+          - monitor.healthylife.test
+    volumes:
+      - certs_public:/certs/public:ro
+      - audit_logs:/var/log/healthylife
+    environment:
+      - AUDIT_LOG_DIR=/var/log/healthylife
+      - CERTS_PUBLIC_DIR=/certs/public
+      - WARN_DAYS=30
+      - CRITICAL_DAYS=7
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # =========================================================================
+  # PORTAL APP: Patient/Doctor Portal + Per-Pathologist PDF Signer/Verifier (R8)
+  # =========================================================================
+  portal-app:
+    build:
+      context: ./services/apps/portal-app
+    image: healthylife/portal-app:latest
+    container_name: hl-portal-app
+    hostname: portal-app.healthylife.test
+    restart: unless-stopped
+    depends_on:
+      issuing-ca:
+        condition: service_healthy
+    networks:
+      healthylife_net:
+        aliases:
+          - portal-app
+    volumes:
+      - certs_public:/certs/public:ro
+      - portal_secrets:/secrets/portal:ro
+      - app_data:/data
+      - audit_logs:/var/log/healthylife
+    environment:
+      - CA_URL=http://ca.healthylife.test:8080
+      - OCSP_URL=http://ocsp.healthylife.test:8888
+      - TSA_URL=http://ca.healthylife.test:8080/tsa
+      - CERTS_PUBLIC_DIR=/certs/public
+      - PORTAL_SECRETS_DIR=/secrets/portal
+      - DATA_DIR=/data
+      - AUDIT_LOG_DIR=/var/log/healthylife
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # =========================================================================
+  # UPLOAD APP: Branch Sample Upload API + Secondary EKU & 4h Fail-Open OCSP (R6, R7)
+  # =========================================================================
+  upload-app:
+    build:
+      context: ./services/apps/upload-app
+    image: healthylife/upload-app:latest
+    container_name: hl-upload-app
+    hostname: upload-app.healthylife.test
+    restart: unless-stopped
+    depends_on:
+      issuing-ca:
+        condition: service_healthy
+    networks:
+      healthylife_net:
+        aliases:
+          - upload-app
+    volumes:
+      - certs_public:/certs/public:ro
+      - app_data:/data
+      - audit_logs:/var/log/healthylife
+    environment:
+      - OCSP_URL=http://ocsp.healthylife.test:8888
+      - CERTS_PUBLIC_DIR=/certs/public
+      - DATA_DIR=/data
+      - AUDIT_LOG_DIR=/var/log/healthylife
+      - OCSP_FAILOPEN_GRACE_SECONDS=14400
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # =========================================================================
+  # TLS GATEWAY (Nginx): TLS 1.3/1.2 + HSTS + OCSP Stapling (X6) + mTLS (R5, R6)
+  # =========================================================================
+  tls-gateway:
+    build:
+      context: ./services/gateway
+    image: healthylife/tls-gateway:latest
+    container_name: hl-tls-gateway
+    hostname: portal.healthylife.test
+    restart: unless-stopped
+    depends_on:
+      issuing-ca:
+        condition: service_healthy
+      portal-app:
+        condition: service_healthy
+      upload-app:
+        condition: service_healthy
+    networks:
+      healthylife_net:
+        aliases:
+          - portal.healthylife.test
+          - upload.healthylife.test
+    volumes:
+      - certs_public:/certs/public:ro
+      - gateway_secrets:/secrets/gateway:ro
+      - audit_logs:/var/log/healthylife
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--cacert", "/certs/public/root.crt", "https://portal.healthylife.test/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  # =========================================================================
+  # BRANCH CLIENT: Authorized Branch PC (mTLS) + Front-Desk Upload CLI (R6)
+  # =========================================================================
+  branch-client:
+    build:
+      context: ./services/branch
+    image: healthylife/branch-client:latest
+    container_name: hl-branch-client
+    hostname: branch-01.healthylife.test
+    restart: unless-stopped
+    depends_on:
+      tls-gateway:
+        condition: service_healthy
+    networks:
+      healthylife_net:
+        aliases:
+          - branch-01.healthylife.test
+    volumes:
+      - certs_public:/certs/public:ro
+      - branch_secrets:/secrets/branch:ro
+    command: ["sleep", "infinity"]
+
+  # =========================================================================
+  # LEGACY BRANCH PROXY: Isolated Local TLS 1.3 + mTLS Wrapper for Old PC (R5)
+  # =========================================================================
+  legacy-branch-proxy:
+    build:
+      context: ./services/branch
+    image: healthylife/branch-client:latest
+    container_name: hl-legacy-branch-proxy
+    hostname: legacy-proxy.branch-03.healthylife.test
+    restart: unless-stopped
+    depends_on:
+      tls-gateway:
+        condition: service_healthy
+    networks:
+      healthylife_net:
+        aliases:
+          - legacy-proxy.branch-03.healthylife.test
+    volumes:
+      - certs_public:/certs/public:ro
+      - branch_secrets:/secrets/branch:ro
+    command: ["python3", "/app/legacy_proxy.py"]
+
+  # =========================================================================
+  # SECURITY TESTER: 20 Automated Tests (TC-01..TC-20) + testssl.sh + Demo (R12)
+  # =========================================================================
+  security-tester:
+    build:
+      context: ./services/tester
+    image: healthylife/security-tester:latest
+    container_name: hl-security-tester
+    hostname: tester.healthylife.test
+    profiles: ["tools"]
+    cap_add:
+      - NET_ADMIN
+    networks:
+      healthylife_net:
+        aliases:
+          - tester.healthylife.test
+    volumes:
+      - certs_public:/certs/public:ro
+      - branch_secrets:/secrets/branch:ro
+      - tester_secrets:/secrets/tester:ro
+      - audit_logs:/var/log/healthylife:ro
+      - ./evidence:/evidence
+    environment:
+      - CA_URL=http://ca.healthylife.test:8080
+      - OCSP_URL=http://ocsp.healthylife.test:8888
+      - MONITOR_URL=http://monitor.healthylife.test:8090
+      - PORTAL_URL=https://portal.healthylife.test
+      - UPLOAD_URL=https://upload.healthylife.test
+      - EVIDENCE_DIR=/evidence
