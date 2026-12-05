@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Position = 0)]
-    [ValidateSet("bootstrap", "up", "down", "status", "test", "scan", "demo", "revoke", "renew", "export-sanitized", "destroy-keys")]
+    [ValidateSet("bootstrap", "up", "down", "ui", "ui-stop", "status", "test", "scan", "demo", "revoke", "renew", "export-sanitized", "destroy-keys")]
     [string]$Action = "status",
 
     [Parameter(Position = 1)]
@@ -53,7 +53,42 @@ switch ($Action) {
     }
 
     "down" {
-        docker compose --profile root-ca --profile tools down
+        docker compose --profile root-ca --profile tools --profile ui down
+    }
+
+    "ui" {
+        Write-Banner "Starting Loopback Portal UI Preview (http://127.0.0.1:8088)"
+        docker volume inspect healthylife-pki-lab_root_ca_vault 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[ERROR] PKI lab is not bootstrapped yet. Run '.\scripts\lab.ps1 bootstrap' first." -ForegroundColor Red
+            exit 1
+        }
+        Invoke-Checked { docker compose --profile ui up -d portal-preview }
+        $ready = $false
+        for ($i = 0; $i -lt 20; $i++) {
+            try {
+                $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8088/health" -UseBasicParsing -TimeoutSec 2
+                if ($resp.StatusCode -eq 200) { $ready = $true; break }
+            } catch {
+                Start-Sleep -Seconds 1
+            }
+        }
+        Write-Host ""
+        Write-Host "  Patient & Doctor Portal : http://127.0.0.1:8088/" -ForegroundColor Green
+        Write-Host "  PDF Report Verifier     : http://127.0.0.1:8088/verify" -ForegroundColor Green
+        Write-Host "  Stop preview later with : .\scripts\lab.ps1 ui-stop" -ForegroundColor Cyan
+        if ($ready) {
+            Start-Process "http://127.0.0.1:8088/"
+        } else {
+            Write-Host "[WARN] Portal preview started, but health check did not respond within 20s. Ensure 'bootstrap' was run first." -ForegroundColor Yellow
+        }
+    }
+
+    "ui-stop" {
+        Write-Banner "Stopping Loopback Portal UI Preview"
+        docker compose --profile ui stop portal-preview
+        docker compose --profile ui rm -f portal-preview
+        Write-Host "[OK] Portal UI preview stopped. Core lab remains isolated." -ForegroundColor Green
     }
 
     "status" {
@@ -121,7 +156,7 @@ switch ($Action) {
 
     "destroy-keys" {
         Write-Banner "Destroying All Lab CA Keys, SoftHSM2 Tokens & Runtime Volumes (Spec §14)"
-        docker compose --profile root-ca --profile tools down -v --remove-orphans
+        docker compose --profile root-ca --profile tools --profile ui down -v --remove-orphans
         Write-Host "[OK] All lab private keys, CA databases, and HSM tokens have been permanently destroyed." -ForegroundColor Green
     }
 }

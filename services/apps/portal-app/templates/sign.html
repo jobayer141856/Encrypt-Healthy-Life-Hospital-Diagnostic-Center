@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Sign Custom PDF Report — Healthy Life Hospital &amp; Diagnostic Center{% endblock %}
+{% block subtitle %}Per-Pathologist Document Signer + RFC 3161 TSA (R8 — Synthetic Data Only){% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>Create &amp; Cryptographically Sign a Custom Synthetic PDF Report</h2>
+  <p>Generate a PDF report signed with an individual pathologist's document-signing certificate (<code>ExtendedKeyUsage=codeSigning/emailProtection</code>) and timestamped by the local RFC 3161 TSA. You can upload the downloaded PDF on <a href="/verify">Verify PDF</a> to test validation.</p>
+  <p class="muted"><strong>Notice:</strong> Use 100% synthetic test data only (Spec §14 — zero real patient data).</p>
+
+  <form method="post" action="/sign" class="grid-form">
+    <div class="field">
+      <label for="report_id">Report ID</label>
+      <input id="report_id" type="text" name="report_id" value="HL-2026-CUSTOM" required />
+    </div>
+    <div class="field">
+      <label for="patient_code">Synthetic Patient Code</label>
+      <input id="patient_code" type="text" name="patient_code" value="SYN-PT-9999" required />
+    </div>
+    <div class="field">
+      <label for="patient_name">Synthetic Patient Name</label>
+      <input id="patient_name" type="text" name="patient_name" value="Synthetic Test Patient" required />
+    </div>
+    <div class="field">
+      <label for="doctor_name">Referring Physician</label>
+      <input id="doctor_name" type="text" name="doctor_name" value="Dr. M. Hasan (Referring Physician)" required />
+    </div>
+    <div class="field">
+      <label for="test_name">Diagnostic Test Name</label>
+      <input id="test_name" type="text" name="test_name" value="Complete Blood Count (CBC)" required />
+    </div>
+    <div class="field">
+      <label for="result_value">Observed Result</label>
+      <input id="result_value" type="text" name="result_value" value="WBC 14.8 x10^9/L (High)" required />
+    </div>
+    <div class="field">
+      <label for="reference_range">Reference Range</label>
+      <input id="reference_range" type="text" name="reference_range" value="4.0 - 11.0 x10^9/L" required />
+    </div>
+    <div class="field">
+      <label for="clinical_flag">Clinical Flag</label>
+      <input id="clinical_flag" type="text" name="clinical_flag" value="ABNORMAL — Clinical Follow-up Required" required />
+    </div>
+    <div class="field full">
+      <label for="pathologist_slug">Approving Pathologist Certificate (Per-Doctor Non-Repudiation)</label>
+      <select id="pathologist_slug" name="pathologist_slug">
+        <option value="dr-rahman">Dr. A. Rahman (Senior Pathologist) — dr-rahman</option>
+        <option value="dr-karim">Dr. S. Karim (Consultant Pathologist) — dr-karim</option>
+      </select>
+    </div>
+    <div class="field full">
+      <div class="actions">
+        <button type="submit">Generate &amp; Download Signed PDF</button>
+        <a class="btn btn-secondary" href="/verify">Go to PDF Verifier</a>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

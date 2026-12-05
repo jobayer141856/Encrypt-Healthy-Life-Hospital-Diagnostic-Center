@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Branch Uploads &amp; mTLS Audit — Healthy Life Hospital &amp; Diagnostic Center{% endblock %}
+{% block subtitle %}Branch Sample Upload Monitor &amp; Mutual TLS Enforcement (R5, R6, R7){% endblock %}
+
+{% block content %}
+{% if test_result %}
+<div class="card">
+  <div class="{{ 'verdict-ok' if test_result.ok else 'verdict-bad' }}">
+    <h3 style="margin-top: 0;">{{ test_result.title }}</h3>
+    <p style="margin-bottom: 0;">{{ test_result.detail }}</p>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-3">
+  <div class="card">
+    <div class="stat-label">Accepted mTLS Records</div>
+    <div class="stat-value">{{ upload_count }}</div>
+    <div class="stat-sub">Stored in <code>uploads.db</code> after cert + OCSP check</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Logged mTLS Refusals</div>
+    <div class="stat-value">{{ refused_count }}</div>
+    <div class="stat-sub">Recent rejections in <code>upload_audit.jsonl</code></div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Gateway Policy</div>
+    <div class="stat-value" style="font-size: 1.15rem; margin-top: 10px;">mTLS + EKU + OCSP</div>
+    <div class="stat-sub"><code>ssl_verify_client on</code> + <code>clientAuth</code> EKU</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Test Valid Branch Upload (Legacy Proxy -> TLS 1.3 + mTLS)</h3>
+    <p class="muted">Relays a synthetic sample through <code>legacy-branch-proxy</code> using <code>branch-03-legacy.crt</code> over real TLS 1.3 + Mutual TLS to <code>upload.healthylife.test</code>.</p>
+    <form method="post" action="/uploads/test-legacy" class="grid-form">
+      <div class="field">
+        <label for="sample_id">Sample ID</label>
+        <input id="sample_id" type="text" name="sample_id" value="SMP-UI-2026" required />
+      </div>
+      <div class="field">
+        <label for="patient_code">Synthetic Patient Code</label>
+        <input id="patient_code" type="text" name="patient_code" value="SYN-PT-3001" required />
+      </div>
+      <div class="field full">
+        <label for="test_type">Test Type</label>
+        <input id="test_type" type="text" name="test_type" value="CBC" required />
+      </div>
+      <div class="field full">
+        <button type="submit">Send via TLS 1.3 + mTLS Proxy</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Test Unauthenticated Direct Upload (Expected Refusal)</h3>
+    <p class="muted">Attempts a direct HTTPS POST to <code>https://upload.healthylife.test/api/uploads</code> <strong>without</strong> a branch client certificate to verify Nginx refuses it with 0 records stored.</p>
+    <form method="post" action="/uploads/test-no-cert" style="margin-top: 16px;">
+      <button type="submit" class="btn-danger">Attempt Upload Without Client Cert</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Accepted Branch Uploads (<code>upload-app</code>)</h2>
+  {% if uploads_error %}
+  <div class="verdict-warn">{{ uploads_error }}</div>
+  {% elif uploads %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Sample ID</th><th>Branch CN</th><th>Patient Code</th><th>Test</th><th>Revocation Check</th><th>Created (UTC)</th></tr>
+      </thead>
+      <tbody>
+        {% for u in uploads %}
+        <tr>
+          <td>{{ u.id }}</td>
+          <td><strong>{{ u.sample_id }}</strong></td>
+          <td><code>{{ u.branch_cn }}</code></td>
+          <td>{{ u.patient_code }}</td>
+          <td>{{ u.test_type }}</td>
+          <td><span class="badge {{ 'badge-ok' if u.revocation_status == 'OCSP_GOOD' else 'badge-warn' }}">{{ u.revocation_status }}</span></td>
+          <td class="muted">{{ u.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No accepted branch uploads recorded yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Recent mTLS Upload Audit Events (<code>upload_audit.jsonl</code>)</h2>
+  {% if audit_events %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Timestamp (UTC)</th><th>Event</th><th>Branch CN</th><th>Details / Reason</th><th>Stored?</th></tr>
+      </thead>
+      <tbody>
+        {% for ev in audit_events %}
+        <tr>
+          <td class="muted">{{ ev.get('timestamp', '-') }}</td>
+          <td>
+            <span class="badge {{ 'badge-ok' if ev.get('event') == 'UPLOAD_ACCEPTED' else 'badge-bad' }}">
+              {{ ev.get('event', 'UNKNOWN') }}
+            </span>
+          </td>
+          <td><code>{{ ev.get('branch_cn', ev.get('client_dn', '-')) }}</code></td>
+          <td>{{ ev.get('reason', ev.get('revocation_status', '-')) }}</td>
+          <td>{{ ev.get('stored', False) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No upload audit log entries found yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

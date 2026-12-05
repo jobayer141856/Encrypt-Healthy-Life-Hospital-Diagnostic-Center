@@ -87,6 +87,8 @@ Walks through every recorded-demonstration step in exact specification order (is
 
 | Task | Command | Description |
 | :--- | :--- | :--- |
+| **Open Portal Web UI** | `.\scripts\lab.ps1 ui` | Starts the loopback-only `portal-preview` proxy (`http://127.0.0.1:8088` — `/`, `/sign`, `/verify`, `/uploads`, `/monitor`) and opens it in your browser while keeping `healthylife_net` isolated (`internal: true`) and the Windows trust store untouched. |
+| **Stop Portal Web UI** | `.\scripts\lab.ps1 ui-stop` | Stops and removes the `hl-portal-preview` loopback proxy container. |
 | **Manual branch upload (mTLS)** | `docker compose exec branch-client python3 /app/upload_cli.py` | Uploads a synthetic sample from `branch-01.healthylife.test` over mutual TLS. |
 | **Revoke a certificate** | `.\scripts\lab.ps1 revoke branch-02` | Executes 2-officer dual-approval revocation, rebuilds CRL, reloads Nginx (<2s), restarts OCSP. |
 | **Renew a certificate** | `.\scripts\lab.ps1 renew portal` | Executes 2-officer dual-approval zero-downtime renewal via SoftHSM2 PKCS#11. |

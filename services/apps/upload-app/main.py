@@ -112,6 +112,24 @@ def upload_count():
     return {"count": row[0]}
 
 
+@app.get("/api/uploads")
+def list_uploads(limit: int = 50):
+    """Return recent accepted sample uploads (read-only observability)."""
+    safe_limit = max(1, min(limit, 200))
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT id, sample_id, branch_cn, client_serial, patient_code, test_type, revocation_status, created_at
+            FROM sample_uploads
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (safe_limit,),
+        ).fetchall()
+    return {"uploads": [dict(r) for r in rows]}
+
+
 @app.post("/api/uploads")
 def upload_sample(body: SampleUploadBody, request: Request, response: Response):
     verify_status = request.headers.get("X-SSL-Client-Verify", "NONE")

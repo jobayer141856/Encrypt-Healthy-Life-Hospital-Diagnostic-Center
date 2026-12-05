@@ -4,6 +4,8 @@ networks:
   healthylife_net:
     driver: bridge
     internal: true
+  ui_preview_net:
+    driver: bridge
 
 volumes:
   root_ca_vault:
@@ -128,6 +130,10 @@ services:
       - PORTAL_SECRETS_DIR=/secrets/portal
       - DATA_DIR=/data
       - AUDIT_LOG_DIR=/var/log/healthylife
+      - MONITOR_URL=http://monitor.healthylife.test:8090
+      - UPLOAD_INTERNAL_URL=http://upload-app:8001
+      - UPLOAD_GATEWAY_URL=https://upload.healthylife.test
+      - LEGACY_PROXY_URL=http://legacy-proxy.branch-03.healthylife.test:8085
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
       interval: 5s
@@ -272,3 +278,30 @@ services:
       - PORTAL_URL=https://portal.healthylife.test
       - UPLOAD_URL=https://upload.healthylife.test
       - EVIDENCE_DIR=/evidence
+
+  # =========================================================================
+  # PORTAL PREVIEW (Profile: ui — Opt-In Loopback Host Browser Bridge)
+  # =========================================================================
+  portal-preview:
+    build:
+      context: ./services/gateway
+    image: healthylife/tls-gateway:latest
+    container_name: hl-portal-preview
+    profiles: ["ui"]
+    depends_on:
+      tls-gateway:
+        condition: service_healthy
+    networks:
+      - healthylife_net
+      - ui_preview_net
+    ports:
+      - "127.0.0.1:8088:8088"
+    volumes:
+      - certs_public:/certs/public:ro
+      - ./services/gateway/preview.conf:/etc/nginx/nginx.conf:ro
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}PKI &amp; CT-Log Monitor — Healthy Life Hospital &amp; Diagnostic Center{% endblock %}
+{% block subtitle %}Read-Only PKI Observability: SoftHSM2 (X2), Append-Only CT Log (X4), Expiry &amp; Security Alerts (R7, R13){% endblock %}
+
+{% block content %}
+<div class="grid-3">
+  <div class="card">
+    <div class="stat-label">Issuing CA &amp; SoftHSM2 (X2)</div>
+    {% if ca_health %}
+    <div class="stat-value" style="font-size: 1.2rem; margin-top: 10px;">
+      <span class="badge badge-ok">{{ ca_health.get('status', 'ok')|upper }} — HSM Backed</span>
+    </div>
+    <div class="stat-sub">Dual-approval enforced: {{ ca_health.get('dual_approval_enforced', True) }}</div>
+    {% else %}
+    <div class="stat-value" style="font-size: 1.1rem; margin-top: 10px;"><span class="badge badge-bad">UNREACHABLE</span></div>
+    <div class="stat-sub">{{ ca_error }}</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="stat-label">CT Log Hash Chain (X4)</div>
+    {% if ct_verify %}
+    <div class="stat-value" style="font-size: 1.2rem; margin-top: 10px;">
+      {% if ct_verify.get('chain_valid') %}
+      <span class="badge badge-ok">VALID ({{ ct_verify.get('total_entries', 0) }} entries)</span>
+      {% else %}
+      <span class="badge badge-bad">BROKEN AT #{{ ct_verify.get('broken_at_index') }}</span>
+      {% endif %}
+    </div>
+    <div class="stat-sub">Head SHA-256: <code>{{ (ct_verify.get('head_hash') or '-')[:16] }}...</code></div>
+    {% else %}
+    <div class="stat-value" style="font-size: 1.1rem; margin-top: 10px;"><span class="badge badge-bad">UNREACHABLE</span></div>
+    <div class="stat-sub">{{ ct_verify_error }}</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="stat-label">Active Alerts Summary</div>
+    <div class="stat-value">{{ expiry_alerts|length + policy_alerts|length + security_alerts|length }}</div>
+    <div class="stat-sub">
+      Expiry: <strong>{{ expiry_alerts|length }}</strong> &middot;
+      Policy: <strong>{{ policy_alerts|length }}</strong> &middot;
+      Security: <strong>{{ security_alerts|length }}</strong>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>SoftHSM2 PKCS#11 Token Status (<code>HealthyLifeCA</code>)</h2>
+  {% if hsm_error %}
+  <div class="verdict-warn">{{ hsm_error }}</div>
+  {% elif hsm_status %}
+  <p class="muted">Token: <strong>{{ hsm_status.get('token', 'HealthyLifeCA') }}</strong> (exit code {{ hsm_status.get('returncode') }})</p>
+  <pre class="mono">{{ hsm_status.get('objects_output', 'No object output') }}</pre>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Certificate Expiry Warnings (R7)</h3>
+    {% if expiry_alerts %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Severity</th><th>Subject CN</th><th>Days Left</th><th>Expires (UTC)</th></tr>
+        </thead>
+        <tbody>
+          {% for a in expiry_alerts %}
+          <tr>
+            <td><span class="badge {{ 'badge-bad' if 'CRITICAL' in a.get('severity', '') else 'badge-warn' }}">{{ a.get('severity') }}</span></td>
+            <td><code>{{ a.get('subject_cn') }}</code></td>
+            <td>{{ a.get('days_remaining') }}</td>
+            <td class="muted">{{ a.get('not_after_utc') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No expiry alerts triggered.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>CT Policy Violation Alerts (X4)</h3>
+    {% if policy_alerts %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Severity</th><th>Subject CN</th><th>Violations</th></tr>
+        </thead>
+        <tbody>
+          {% for a in policy_alerts %}
+          <tr>
+            <td><span class="badge badge-bad">{{ a.get('severity', 'CRITICAL') }}</span></td>
+            <td><code>{{ a.get('subject_cn', '-') }}</code></td>
+            <td>{{ a.get('violations', [])|join('; ') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No out-of-policy issuance alerts.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Security &amp; AI-Threat Alerts (<code>security_alerts.jsonl</code>)</h2>
+  {% if security_alerts %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Timestamp (UTC)</th><th>Severity</th><th>Event</th><th>Details</th></tr>
+      </thead>
+      <tbody>
+        {% for a in security_alerts %}
+        <tr>
+          <td class="muted">{{ a.get('timestamp', '-') }}</td>
+          <td><span class="badge {{ 'badge-bad' if a.get('severity') == 'CRITICAL' else 'badge-warn' }}">{{ a.get('severity', 'HIGH') }}</span></td>
+          <td><strong>{{ a.get('event', '-') }}</strong></td>
+          <td>{{ a.get('reason') or a.get('action') or a.get('branch_cn') or a.get('actor') or a.get('requester') or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No security alerts logged yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Append-Only SHA-256 CT Issuance Log (<code>cert-monitor</code>)</h2>
+  {% if monitor_error %}
+  <div class="verdict-warn">{{ monitor_error }}</div>
+  {% elif ct_entries %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>Subject CN</th><th>Profile</th><th>Validity</th><th>Approval ID</th><th>Policy</th><th>Entry SHA-256</th></tr>
+      </thead>
+      <tbody>
+        {% for e in ct_entries %}
+        {% set p = e.get('payload', {}) %}
+        <tr>
+          <td>{{ e.get('index') }}</td>
+          <td><code>{{ p.get('subject_cn', '-') }}</code></td>
+          <td>{{ p.get('profile', '-') }}</td>
+          <td>{{ p.get('validity_days', '-') }}d</td>
+          <td><code>{{ p.get('approval_id', '-') }}</code></td>
+          <td>
+            {% if e.get('policy_compliant') %}
+            <span class="badge badge-ok">COMPLIANT</span>
+            {% else %}
+            <span class="badge badge-bad">VIOLATION</span>
+            {% endif %}
+          </td>
+          <td><code>{{ (e.get('entry_hash') or '-')[:16] }}...</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No CT log entries recorded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
