@@ -295,7 +295,7 @@ services:
       - healthylife_net
       - ui_preview_net
     ports:
-      - "127.0.0.1:8088:8088"
+      - "127.0.0.1:18088:8088"
     volumes:
       - certs_public:/certs/public:ro
       - ./services/gateway/preview.conf:/etc/nginx/nginx.conf:ro

@@ -87,8 +87,12 @@ Walks through every recorded-demonstration step in exact specification order (is
 
 | Task | Command | Description |
 | :--- | :--- | :--- |
-| **Open Portal Web UI** | `.\scripts\lab.ps1 ui` | Starts the loopback-only `portal-preview` proxy (`http://127.0.0.1:8088` — `/`, `/sign`, `/verify`, `/uploads`, `/monitor`) and opens it in your browser while keeping `healthylife_net` isolated (`internal: true`) and the Windows trust store untouched. |
+| **Open Portal Web UI** | `.\scripts\lab.ps1 ui` | Starts the loopback-only `portal-preview` proxy (`http://127.0.0.1:18088` — `/`, `/sign`, `/verify`, `/uploads`, `/monitor`) and opens it in your browser while keeping `healthylife_net` isolated (`internal: true`) and the Windows trust store untouched. |
 | **Stop Portal Web UI** | `.\scripts\lab.ps1 ui-stop` | Stops and removes the `hl-portal-preview` loopback proxy container. |
+| **Rebuild all images** | `.\scripts\lab.ps1 rebuild` | Rebuilds all project Docker images (including `root-ca`, `tools`, and `ui` profiles). |
+| **Follow container logs** | `.\scripts\lab.ps1 logs [service]` | Streams the last 100 log lines for all services or one service (e.g., `.\scripts\lab.ps1 logs portal-app`). |
+| **Remove containers only** | `.\scripts\lab.ps1 remove-containers` | Stops and removes all project containers + orphans while keeping CA volumes and built images. |
+| **Remove containers, volumes & images** | `.\scripts\lab.ps1 clean-all` | Removes all project containers, CA/HSM volumes, network, and all built `healthylife/*` images. |
 | **Manual branch upload (mTLS)** | `docker compose exec branch-client python3 /app/upload_cli.py` | Uploads a synthetic sample from `branch-01.healthylife.test` over mutual TLS. |
 | **Revoke a certificate** | `.\scripts\lab.ps1 revoke branch-02` | Executes 2-officer dual-approval revocation, rebuilds CRL, reloads Nginx (<2s), restarts OCSP. |
 | **Renew a certificate** | `.\scripts\lab.ps1 renew portal` | Executes 2-officer dual-approval zero-downtime renewal via SoftHSM2 PKCS#11. |
@@ -96,6 +100,67 @@ Walks through every recorded-demonstration step in exact specification order (is
 | **Stop lab (keep volumes)** | `.\scripts\lab.ps1 down` | Stops all containers while preserving CA state and volumes. |
 | **Restart lab later** | `.\scripts\lab.ps1 up` | Starts online containers again (keeps Root CA offline). |
 | **Destroy lab keys (end of semester)** | `.\scripts\lab.ps1 destroy-keys` | Permanently removes all Docker CA volumes, private keys, and SoftHSM2 tokens (Spec §14). |
+
+*(Every `.\scripts\lab.ps1 <command>` above also works in Command Prompt via `.\scripts\lab.cmd <command>`.)*
+
+---
+
+## Docker Management & Cleanup Commands
+
+### Inspecting Containers, Images, Volumes & Networks
+```powershell
+docker ps -a              # List all containers (running and stopped)
+docker images             # List all local Docker images
+docker volume ls          # List named Docker volumes (CA vaults, SoftHSM2 tokens, audit logs)
+docker network ls         # List Docker networks (including healthylife_net)
+```
+
+### Start, Stop, Restart, Rebuild & Logs
+```powershell
+docker compose up -d                      # Start online services in background
+docker compose stop                       # Stop running containers without removing them
+docker compose restart portal-app         # Restart a single service
+docker compose build portal-app           # Rebuild a single service image (or omit name for all)
+docker compose logs --tail=100 -f         # Follow logs across all services (Ctrl+C to stop)
+docker compose logs -f tls-gateway        # Follow logs for a single service
+```
+
+### Removing Project Containers, Volumes & Images
+```powershell
+# 1. Remove ONLY project containers (keeps CA volumes, keys, and built images):
+.\scripts\lab.cmd remove-containers
+# Equivalent raw Docker Compose command:
+docker compose --profile root-ca --profile tools --profile ui down --remove-orphans
+
+# 2. Remove project containers + CA volumes/keys (keeps built images):
+.\scripts\lab.cmd destroy-keys
+# Equivalent raw Docker Compose command:
+docker compose --profile root-ca --profile tools --profile ui down -v --remove-orphans
+
+# 3. Remove project containers + CA volumes/keys + ALL built healthylife/* images:
+.\scripts\lab.cmd clean-all
+# Equivalent raw Docker Compose command:
+docker compose --profile root-ca --profile tools --profile ui down -v --rmi all --remove-orphans
+
+# 4. Remove a single container or image by name/ID:
+docker rm -f <container_name>
+docker rmi <image_name>
+
+# 5. Clear unused Docker build cache:
+docker builder prune -f
+```
+
+### Full-Machine Docker Cleanup *(Warning: Affects ALL Docker Projects on This PC)*
+```powershell
+# PowerShell — stop/remove ALL containers on this PC, then prune all unused images, networks & volumes:
+docker ps -aq | ForEach-Object { docker rm -f $_ }
+docker system prune -a --volumes -f
+```
+```bat
+:: Command Prompt (cmd.exe) — stop/remove ALL containers on this PC, then prune everything:
+for /f %i in ('docker ps -aq') do docker rm -f %i
+docker system prune -a --volumes -f
+```
 
 ---
 
@@ -119,6 +184,10 @@ Walks through every recorded-demonstration step in exact specification order (is
   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
   ```
 * **Fresh reset from scratch**: Run `.\scripts\lab.ps1 destroy-keys` followed by `.\scripts\lab.ps1 bootstrap`.
+* **Windows port conflict / `bind: forbidden by its access permissions`**: `portal-preview` maps host port `18088` (`127.0.0.1:18088:8088`) instead of `8088` because Windows Hyper-V/WinNAT reserves certain lower port ranges. To inspect reserved ports on any Windows PC, run:
+  ```powershell
+  netsh interface ipv4 show excludedportrange protocol=tcp
+  ```
 
 ---
 

@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Position = 0)]
-    [ValidateSet("bootstrap", "up", "down", "ui", "ui-stop", "status", "test", "scan", "demo", "revoke", "renew", "export-sanitized", "destroy-keys")]
+    [ValidateSet("bootstrap", "up", "down", "ui", "ui-stop", "rebuild", "logs", "remove-containers", "clean-all", "status", "test", "scan", "demo", "revoke", "renew", "export-sanitized", "destroy-keys")]
     [string]$Action = "status",
 
     [Parameter(Position = 1)]
@@ -57,7 +57,7 @@ switch ($Action) {
     }
 
     "ui" {
-        Write-Banner "Starting Loopback Portal UI Preview (http://127.0.0.1:8088)"
+        Write-Banner "Starting Loopback Portal UI Preview (http://127.0.0.1:18088)"
         docker volume inspect healthylife-pki-lab_root_ca_vault 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) {
             Write-Host "[ERROR] PKI lab is not bootstrapped yet. Run '.\scripts\lab.ps1 bootstrap' first." -ForegroundColor Red
@@ -67,18 +67,21 @@ switch ($Action) {
         $ready = $false
         for ($i = 0; $i -lt 20; $i++) {
             try {
-                $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8088/health" -UseBasicParsing -TimeoutSec 2
+                $resp = Invoke-WebRequest -Uri "http://127.0.0.1:18088/health" -UseBasicParsing -TimeoutSec 2
                 if ($resp.StatusCode -eq 200) { $ready = $true; break }
             } catch {
                 Start-Sleep -Seconds 1
             }
         }
         Write-Host ""
-        Write-Host "  Patient & Doctor Portal : http://127.0.0.1:8088/" -ForegroundColor Green
-        Write-Host "  PDF Report Verifier     : http://127.0.0.1:8088/verify" -ForegroundColor Green
+        Write-Host "  Patient & Doctor Portal : http://127.0.0.1:18088/" -ForegroundColor Green
+        Write-Host "  Sign Custom PDF Report  : http://127.0.0.1:18088/sign" -ForegroundColor Green
+        Write-Host "  PDF Report Verifier     : http://127.0.0.1:18088/verify" -ForegroundColor Green
+        Write-Host "  Branch Uploads & mTLS   : http://127.0.0.1:18088/uploads" -ForegroundColor Green
+        Write-Host "  PKI & CT-Log Monitor    : http://127.0.0.1:18088/monitor" -ForegroundColor Green
         Write-Host "  Stop preview later with : .\scripts\lab.ps1 ui-stop" -ForegroundColor Cyan
         if ($ready) {
-            Start-Process "http://127.0.0.1:8088/"
+            Start-Process "http://127.0.0.1:18088/"
         } else {
             Write-Host "[WARN] Portal preview started, but health check did not respond within 20s. Ensure 'bootstrap' was run first." -ForegroundColor Yellow
         }
@@ -89,6 +92,32 @@ switch ($Action) {
         docker compose --profile ui stop portal-preview
         docker compose --profile ui rm -f portal-preview
         Write-Host "[OK] Portal UI preview stopped. Core lab remains isolated." -ForegroundColor Green
+    }
+
+    "rebuild" {
+        Write-Banner "Rebuilding All Project Docker Images"
+        Invoke-Checked { docker compose --profile root-ca --profile tools --profile ui build }
+        Write-Host "[OK] All Docker images rebuilt. Run '.\scripts\lab.ps1 up' or 'bootstrap' to start." -ForegroundColor Green
+    }
+
+    "logs" {
+        if ([string]::IsNullOrWhiteSpace($Target)) {
+            docker compose logs --tail=100 -f
+        } else {
+            docker compose logs --tail=100 -f $Target
+        }
+    }
+
+    "remove-containers" {
+        Write-Banner "Stopping & Removing All Project Containers (Keeping Volumes & Images)"
+        docker compose --profile root-ca --profile tools --profile ui down --remove-orphans
+        Write-Host "[OK] All project containers removed. CA volumes and built images were preserved." -ForegroundColor Green
+    }
+
+    "clean-all" {
+        Write-Banner "Removing All Project Containers, Volumes, Network & Built Images"
+        docker compose --profile root-ca --profile tools --profile ui down -v --rmi all --remove-orphans
+        Write-Host "[OK] All project containers, volumes, keys, network, and healthylife/* images removed." -ForegroundColor Green
     }
 
     "status" {
