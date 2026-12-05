@@ -1,3 +1,4 @@
+import asyncio
 import os
 from pathlib import Path
 from typing import Dict
@@ -71,7 +72,7 @@ def verify_page(request: Request):
 @app.post("/verify", response_class=HTMLResponse)
 async def verify_form_submit(request: Request, file: UploadFile = File(...)):
     pdf_bytes = await file.read()
-    result = verify_report_pdf(pdf_bytes)
+    result = await asyncio.to_thread(verify_report_pdf, pdf_bytes)
     return templates.TemplateResponse(request, "verify.html", {"result": result, "filename": file.filename})
 
 
@@ -115,4 +116,4 @@ def api_sign_report(body: SignCustomReportBody):
 @app.post("/api/reports/verify")
 async def api_verify_report(file: UploadFile = File(...)):
     pdf_bytes = await file.read()
-    return verify_report_pdf(pdf_bytes)
+    return await asyncio.to_thread(verify_report_pdf, pdf_bytes)

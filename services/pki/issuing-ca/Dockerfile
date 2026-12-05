@@ -22,6 +22,7 @@ RUN pip install --no-cache-dir \
 
 ENV CERT_SAN="DNS:placeholder.healthylife.test"
 ENV SOFTHSM2_CONF="/etc/softhsm/softhsm2.conf"
+ENV PKCS11_MODULE_PATH="/usr/lib/softhsm/libsofthsm2.so"
 
 WORKDIR /app
 COPY init-hsm.sh /usr/local/bin/init-hsm.sh

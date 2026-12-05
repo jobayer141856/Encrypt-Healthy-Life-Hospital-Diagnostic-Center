@@ -39,7 +39,11 @@ cd F:\Encrypt-Healthy-Life-Hospital-Diagnostic-Center
 
 ### Step 3: Bootstrap the Isolated Lab (First-Time Setup)
 ```powershell
+# In Windows PowerShell:
 .\scripts\lab.ps1 bootstrap
+
+# Or in Command Prompt (cmd.exe):
+.\scripts\lab.cmd bootstrap
 ```
 This automatically executes 5 stages:
 1. Builds all Docker images (`root-ca`, `issuing-ca`, `cert-monitor`, `portal-app`, `upload-app`, `tls-gateway`, `branch-client`, `security-tester`).

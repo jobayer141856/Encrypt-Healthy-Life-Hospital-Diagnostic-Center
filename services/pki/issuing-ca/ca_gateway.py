@@ -511,9 +511,20 @@ def hsm_status():
 
 @app.post("/api/hsm/test-export")
 def hsm_test_export():
-    """Attempts to extract the Issuing CA private key from SoftHSM2 — MUST FAIL (X2)."""
+    """Proves the Issuing CA private key in SoftHSM2 is sensitive/never-extractable and cannot be exported (X2)."""
     pin = (CA_DIR / "private" / ".hsm.pin").read_text(encoding="utf-8").strip()
-    res = subprocess.run(
+    list_res = subprocess.run(
+        ["pkcs11-tool", "--module", MODULE_PATH, "--token-label", "HealthyLifeCA", "--login", "--pin", pin, "--list-objects"],
+        capture_output=True,
+        text=True,
+    )
+    has_non_extractable_flags = (
+        "always sensitive" in list_res.stdout.lower()
+        and "never extractable" in list_res.stdout.lower()
+    )
+
+    # Attempt 1: pkcs11-tool read privkey
+    read_res = subprocess.run(
         [
             "pkcs11-tool", "--module", MODULE_PATH,
             "--token-label", "HealthyLifeCA", "--login", "--pin", pin,
@@ -522,16 +533,34 @@ def hsm_test_export():
         capture_output=True,
         text=True,
     )
-    export_blocked = res.returncode != 0
+    # Attempt 2: OpenSSL pkey PEM export attempt via PKCS#11 engine (must refuse private key export)
+    pkey_res = subprocess.run(
+        [
+            "openssl", "pkey", "-engine", "pkcs11", "-inform", "engine",
+            "-in", get_hsm_uri(),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    no_private_pem_exported = "BEGIN PRIVATE KEY" not in pkey_res.stdout and "BEGIN RSA PRIVATE KEY" not in pkey_res.stdout
+    export_blocked = has_non_extractable_flags and no_private_pem_exported and (
+        read_res.returncode != 0 or "not (yet) supported" in read_res.stderr.lower()
+    )
     write_audit("ca_gateway.jsonl", {
         "event": "X2_HSM_EXPORT_TEST",
         "export_blocked": export_blocked,
-        "stderr": res.stderr.strip(),
+        "has_non_extractable_flags": has_non_extractable_flags,
+        "no_private_pem_exported": no_private_pem_exported,
+        "pkcs11_stderr": read_res.stderr.strip(),
+        "openssl_pkey_rc": pkey_res.returncode,
     })
     return {
         "export_blocked": export_blocked,
-        "returncode": res.returncode,
-        "stderr": res.stderr.strip(),
+        "has_non_extractable_flags": has_non_extractable_flags,
+        "no_private_pem_exported": no_private_pem_exported,
+        "pkcs11_stderr": read_res.stderr.strip(),
+        "openssl_pkey_rc": pkey_res.returncode,
+        "openssl_pkey_stderr": pkey_res.stderr.strip()[:400],
     }
 
 
@@ -551,6 +580,7 @@ def _start_ocsp() -> None:
             "-CA", "/certs/public/ca-chain.pem",
             "-rkey", "/issuing-ca/private/ocsp.key",
             "-rsigner", "/issuing-ca/certs/ocsp.crt",
+            "-ndays", "1",
             "-text", "-out", "/var/log/healthylife/ocsp.log",
         ],
         stdout=subprocess.DEVNULL,

@@ -13,7 +13,6 @@ RUN pip install --no-cache-dir \
     httpx==0.28.1 \
     reportlab==4.2.5 \
     pyHanko==0.25.3 \
-    pyhanko-certvalidator==0.26.3 \
     cryptography==44.0.0
 
 WORKDIR /app

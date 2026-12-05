@@ -1,17 +1,5 @@
 # Healthy Life Hospital & Diagnostic Center — Online Issuing CA (SoftHSM2 PKCS#11) OpenSSL Configuration
-openssl_conf = openssl_init
-
-[ openssl_init ]
-engines = engine_section
-
-[ engine_section ]
-pkcs11 = pkcs11_section
-
-[ pkcs11_section ]
-engine_id    = pkcs11
-dynamic_path = /usr/lib/pkcs11-engine.so
-MODULE_PATH  = /usr/lib/softhsm/libsofthsm2.so
-init         = 0
+# OpenSSL 3 auto-loads Debian's pkcs11 engine via -engine pkcs11 + PKCS11_MODULE_PATH=/usr/lib/softhsm/libsofthsm2.so
 
 [ ca ]
 default_ca = CA_issuing

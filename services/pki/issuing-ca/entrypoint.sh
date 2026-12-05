@@ -10,6 +10,7 @@ openssl ocsp \
     -CA /certs/public/ca-chain.pem \
     -rkey /issuing-ca/private/ocsp.key \
     -rsigner /issuing-ca/certs/ocsp.crt \
+    -ndays 1 \
     -text -out /var/log/healthylife/ocsp.log &
 
 echo "[ISSUING-CA] Starting Dual-Approval CA Gateway + CRL + TSA API on :8080..."

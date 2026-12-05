@@ -172,36 +172,48 @@ def test_tc03_hostname_mismatch_rejected():
 # =============================================================================
 def test_tc04_branch_client_cert_rejected_when_used_as_server_cert():
     """TC-04 (R4): A valid branch clientAuth certificate is rejected when presented as a TLS server certificate."""
-    srv = subprocess.Popen(
-        [
-            "openssl", "s_server", "-accept", "127.0.0.1:19443",
-            "-cert", "/secrets/tester/client-as-server.crt",
-            "-key", "/secrets/tester/client-as-server.key",
-            "-cert_chain", ISSUING_CA,
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    try:
-        time.sleep(1.0)
-        proc = subprocess.run(
-            [
-                "openssl", "s_client", "-connect", "127.0.0.1:19443",
-                "-servername", "portal.healthylife.test",
-                "-CAfile", ROOT_CA, "-purpose", "sslserver", "-verify_return_error",
-            ],
-            input="",
-            capture_output=True,
-            text=True,
-            timeout=8,
+    with tempfile.TemporaryDirectory() as tmp:
+        chain_p = Path(tmp) / "misuse-fullchain.pem"
+        chain_p.write_text(
+            Path("/secrets/tester/client-as-server.crt").read_text(encoding="utf-8")
+            + Path(ISSUING_CA).read_text(encoding="utf-8"),
+            encoding="utf-8",
         )
-        combined = proc.stdout + "\n" + proc.stderr
-        assert proc.returncode != 0
-        assert "unsupported certificate purpose" in combined.lower() or "verify error" in combined.lower()
-        save_evidence("E-04_TC04_client_cert_as_server_rejected.txt", combined[:2500])
-    finally:
-        srv.terminate()
-        srv.wait(timeout=5)
+        srv = subprocess.Popen(
+            [
+                "openssl", "s_server", "-accept", "127.0.0.1:19443",
+                "-cert", str(chain_p),
+                "-key", "/secrets/tester/client-as-server.key",
+                "-ign_eof", "-www",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            time.sleep(0.8)
+            proc = subprocess.run(
+                [
+                    "openssl", "s_client", "-connect", "127.0.0.1:19443",
+                    "-servername", "portal.healthylife.test",
+                    "-CAfile", ROOT_CA, "-purpose", "sslserver", "-verify_return_error",
+                ],
+                input="",
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+            combined = proc.stdout + "\n" + proc.stderr
+            assert proc.returncode != 0
+            assert (
+                "unsupported certificate purpose" in combined.lower()
+                or "unsuitable certificate purpose" in combined.lower()
+                or "verify error" in combined.lower()
+            ), combined
+            save_evidence("E-04_TC04_client_cert_as_server_rejected.txt", combined[:2500])
+        finally:
+            srv.terminate()
+            srv.wait(timeout=5)
 
 
 def test_tc05_wrong_type_cert_rejected_for_branch_upload():
@@ -679,9 +691,12 @@ def test_tc20_x6_ocsp_stapling_and_simulated_link_loss_benchmark():
         avg_ms = round(sum(times_ms) / len(times_ms), 2)
         return avg_ms, stapled_good, sample_out
 
-    # Warm up Nginx OCSP stapling cache with 1 initial connection
-    measure_handshake(runs=1)
-    time.sleep(0.5)
+    # Warm up Nginx OCSP stapling cache (single worker fetches stapled OCSP response asynchronously)
+    for _ in range(3):
+        _, ok, _ = measure_handshake(runs=1)
+        if ok:
+            break
+        time.sleep(0.8)
 
     # Condition 1: Normal Link (0ms added delay)
     normal_ms, normal_stapled, normal_out = measure_handshake(runs=5)

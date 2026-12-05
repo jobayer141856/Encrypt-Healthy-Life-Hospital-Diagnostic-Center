@@ -21,8 +21,8 @@ if [ ! -f "${ROOT_DIR}/private/root.key" ]; then
     chmod 400 "${ROOT_DIR}/private/.root.pass"
 
     echo "[ROOT-CA] Generating ECDSA P-384 encrypted Offline Root CA key..."
-    openssl ecparam -name secp384r1 -genkey -noout | \
-        openssl pkcs8 -topk8 -aes-256-cbc -passout "file:${ROOT_DIR}/private/.root.pass" \
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 \
+        -aes-256-cbc -pass "file:${ROOT_DIR}/private/.root.pass" \
         -out "${ROOT_DIR}/private/root.key"
     chmod 400 "${ROOT_DIR}/private/root.key"
 
